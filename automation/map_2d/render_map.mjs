@@ -1,7 +1,11 @@
 // node automation/map_2d/render_map.mjs <config.json> <outdir>
-import { chromium } from 'playwright';
+// node automation/map_2d/render_map.mjs <config.json> <outdir>
+import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
 
 const [,, configPath, outdir] = process.argv;
 if (!configPath || !outdir) {
