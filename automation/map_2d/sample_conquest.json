@@ -1,0 +1,39 @@
+{
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "duration": 8,
+  "endZoom": 1.12,
+  "regions": [
+    {
+      "label": "OTTOMAN EMPIRE",
+      "labelPos": [330, 980],
+      "color": "#c94c38",
+      "points": [[120, 760], [540, 730], [560, 1220], [140, 1260]]
+    },
+    {
+      "label": "KANIJE",
+      "labelPos": [760, 920],
+      "color": "#8aa399",
+      "conqueredColor": "#c94c38",
+      "conquerAt": 5.5,
+      "conquerDur": 1.0,
+      "points": [[540, 730], [960, 700], [940, 1180], [560, 1220]]
+    }
+  ],
+  "armies": [
+    {
+      "from": [320, 1020],
+      "to": [730, 950],
+      "ctrl": [520, 820],
+      "start": 1.0,
+      "end": 5.2,
+      "soldiers": 6,
+      "color": "#9e2a2b"
+    }
+  ],
+  "overlays": [
+    { "t0": 0.0, "t1": 3.5, "text": "CROSSING THE BORDER", "y": 250, "size": 68, "color": "#ffd166" },
+    { "t0": 4.0, "t1": 7.8, "text": "KANIJE 1601", "y": 250, "size": 76, "color": "#ffffff" }
+  ]
+}
