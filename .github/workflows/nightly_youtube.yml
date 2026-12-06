@@ -2,8 +2,10 @@ name: Nightly YouTube Automation
 
 on:
   schedule:
-    # 23:00 UTC = 02:00 Europe/Istanbul
+    # 23:00 UTC = 02:00 Europe/Istanbul (Histora / Penny / Toast)
     - cron: "0 23 * * *"
+    # 02:13 UTC = 05:13 Europe/Istanbul (Daily pre-recorded take-1 voice pack)
+    - cron: "13 2 * * *"
   workflow_dispatch:
     inputs:
       slot:
@@ -17,11 +19,18 @@ on:
           - slot5_histora_video
           - finans_short
           - finans_concept
+          - toast_beluga
+          - voice_pack_daily
           - map_2d_test
       topic:
         description: "Optional topic override"
         required: false
         default: ""
+      upload_to_youtube:
+        description: "Upload produced video to YouTube (private)"
+        required: false
+        default: false
+        type: boolean
       dry_run:
         description: "Dry run (skip TTS & upload)"
         required: false
@@ -73,7 +82,21 @@ jobs:
           if [ -n "${{ github.event.inputs.topic }}" ]; then
             ARGS="$ARGS --topic '${{ github.event.inputs.topic }}'"
           fi
+          if [ "${{ github.event.inputs.upload_to_youtube }}" = "true" ] || [ "${{ github.event.inputs.slot }}" = "" ]; then
+            ARGS="$ARGS --upload"
+          fi
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             ARGS="$ARGS --dry-run"
           fi
           python automation/nightly_runner.py $ARGS
+
+      - name: Upload rendered outputs as workflow artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-outputs
+          path: |
+            out/*.mp4
+            histora-engine-main/histora-3d/out/*.mp4
+            work/toast_*/package.json
+          if-no-files-found: ignore
