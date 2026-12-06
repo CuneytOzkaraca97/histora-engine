@@ -55,8 +55,8 @@ jobs:
       - name: Install Playwright & Chromium
         working-directory: histora-engine-main/histora-3d
         run: |
-          npm install
-          npx playwright install chromium
+          npm install playwright@latest
+          npx playwright install --with-deps chromium
 
       - name: Run nightly pipeline
         env:
