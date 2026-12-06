@@ -9,11 +9,20 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from elevenlabs_tts import generate_speech
-from rules import ISTANBUL_TZ, get_active_slots, get_hook_type, lint_title
+from rules import (
+    ISTANBUL_TZ,
+    RETENTION_RULES_SUMMARY,
+    TOAST_APPROVED_IDEAS,
+    get_active_slots,
+    get_daily_voice_pack_item,
+    get_hook_type,
+    lint_title,
+)
 from youtube_upload import upload_video
 
 ROOT = Path(__file__).resolve().parent.parent
 HISTORA_DIR = ROOT / "histora-engine-main" / "histora-3d"
+VOICE_PACK_DIR = ROOT / "Hazır Ses Paketleri" / "Yeni Ses Paketi 8 Video (Jason-Adrian take1)"
 load_dotenv(ROOT / ".env")
 
 
@@ -22,19 +31,10 @@ def run_cmd(cmd: list[str], cwd: Path = ROOT) -> None:
     subprocess.run(cmd, cwd=str(cwd), check=True)
 
 
-def generate_story_with_llm(slot: str, hook_type: str, topic: str | None = None) -> dict:
-    """Call Gemini or Anthropic API to produce script, metadata, and scene config."""
+def call_llm(prompt: str) -> dict:
+    """Call Gemini or Anthropic API and parse JSON response."""
     gemini_key = os.environ.get("GEMINI_API_KEY")
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
-
-    prompt = (
-        f"Generate a complete YouTube automation package for slot='{slot}', hook_type='{hook_type}'"
-        + (f", topic='{topic}'" if topic else "")
-        + ". Follow kanal-komutlari-ve-kararlari.md rules strictly (TITLE RULES v2, HOOK PLAN v2, "
-        "NO WHISPERING, LOOP RULE for Shorts). Return valid JSON with keys: "
-        "key, channel (histora|penny|toast), title, description, tags (list), script, "
-        "is_horizontal (bool), thumb_badge, thumb_l1, thumb_l2, thumb_gold, thumb_punch."
-    )
 
     if gemini_key:
         import requests
@@ -74,8 +74,32 @@ def generate_story_with_llm(slot: str, hook_type: str, topic: str | None = None)
     raise RuntimeError("Set GEMINI_API_KEY or ANTHROPIC_API_KEY in environment / GitHub Secrets.")
 
 
-def run_map_2d_test(dry_run: bool = True) -> None:
-    """Run the 2D conquest map test pipeline."""
+def generate_story_with_llm(slot: str, hook_type: str, topic: str | None = None) -> dict:
+    if slot == "toast_beluga":
+        idea = topic or TOAST_APPROVED_IDEAS[datetime.now(ISTANBUL_TZ).day % len(TOAST_APPROVED_IDEAS)]
+        prompt = (
+            f"Create a Beluga-style Discord comedy video package for 'Toast the Dog' on topic: '{idea}'. "
+            "Follow 'toast the dog.md' rules: fast 2-3s Discord hook, characters Toast/HackerDog/Nugget/MamaToast/Mr. Woof, "
+            "short punchy lines, advancing PM timestamps, 5-6s 'TO BE CONTINUED... Subscribe for Part 2' ending. "
+            "Return valid JSON with keys: key, channel ('toast'), title, description, tags (list), "
+            "scenes (list of {speaker, text, sfx})."
+        )
+        return call_llm(prompt)
+
+    prompt = (
+        f"Generate a complete YouTube automation package for slot='{slot}', hook_type='{hook_type}'"
+        + (f", topic='{topic}'" if topic else "")
+        + f".\n{RETENTION_RULES_SUMMARY}\n"
+        "Follow kanal-komutlari-ve-kararlari.md (TITLE RULES v2, HOOK PLAN v2, LOOP RULE for Shorts). "
+        "Note on Ataturk if relevant: blond hair, thick eyebrows, period uniform, NO blue tint around eyes. "
+        "Return valid JSON with keys: key, channel (histora|penny), title, description, tags (list), script, "
+        "is_horizontal (bool), thumb_badge, thumb_l1, thumb_l2, thumb_gold, thumb_punch."
+    )
+    return call_llm(prompt)
+
+
+def run_map_2d_test(upload: bool = False, privacy: str = "private", dry_run: bool = False) -> None:
+    """Run the 2D conquest map test pipeline and optionally upload to Histora Originals."""
     out_frames = ROOT / "work" / "map_2d_test"
     out_mp4 = ROOT / "out" / "map_2d_test.mp4"
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -89,12 +113,39 @@ def run_map_2d_test(dry_run: bool = True) -> None:
     ])
     print(f"2D map test video ready: {out_mp4}")
 
+    if upload:
+        upload_video(
+            channel_key="histora",
+            video_path=out_mp4,
+            title="Kanije 1601: CROSSING the Border #history #shorts",
+            description="2D map conquest automation test.",
+            tags=["history shorts", "animated history", "cartoon history", "histora originals"],
+            privacy=privacy,
+            dry_run=dry_run,
+        )
+
+
+def run_voice_pack_daily(upload: bool = False, privacy: str = "private", dry_run: bool = False) -> None:
+    """Use one of the 8 pre-recorded take-1 MP3 files (zero ElevenLabs credit spent)."""
+    item = get_daily_voice_pack_item()
+    mp3_path = VOICE_PACK_DIR / item["file"]
+    if not mp3_path.exists():
+        raise FileNotFoundError(f"Pre-recorded MP3 not found: {mp3_path}")
+    print(f"Selected daily voice pack item: {item['code']} ({item['channel']}) -> {mp3_path.name}")
+    if dry_run:
+        print(f"[DRY RUN] Would align & render {item['code']} using {mp3_path.name}")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Nightly YouTube cloud automation runner.")
-    parser.add_argument("--slot", default="auto", help="auto | slot3_histora_short | slot5_histora_video | finans_short | finans_concept | map_2d_test")
+    parser.add_argument(
+        "--slot",
+        default="auto",
+        help="auto | slot3_histora_short | slot5_histora_video | finans_short | finans_concept | toast_beluga | voice_pack_daily | map_2d_test",
+    )
     parser.add_argument("--topic", default=None)
     parser.add_argument("--privacy", default=os.environ.get("YT_PRIVACY", "private"))
+    parser.add_argument("--upload", action="store_true", help="Upload output to YouTube")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -102,7 +153,11 @@ def main() -> None:
     hook_type = get_hook_type(now)
 
     if args.slot == "map_2d_test":
-        run_map_2d_test(dry_run=args.dry_run)
+        run_map_2d_test(upload=args.upload, privacy=args.privacy, dry_run=args.dry_run)
+        return
+
+    if args.slot == "voice_pack_daily":
+        run_voice_pack_daily(upload=args.upload, privacy=args.privacy, dry_run=args.dry_run)
         return
 
     slots = get_active_slots(now) if args.slot == "auto" else [args.slot]
@@ -110,6 +165,13 @@ def main() -> None:
 
     for slot in slots:
         pkg = generate_story_with_llm(slot, hook_type, args.topic)
+        if slot == "toast_beluga":
+            out_dir = ROOT / "work" / f"toast_{pkg['key']}"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "package.json").write_text(json.dumps(pkg, indent=2, ensure_ascii=False), encoding="utf-8")
+            print(f"Prepared Toast the Dog package -> {out_dir / 'package.json'} | Title: {pkg['title']}")
+            continue
+
         ok, issues = lint_title(pkg["title"], is_horizontal=pkg.get("is_horizontal", False))
         if not ok:
             print(f"[WARN] Title lint issues for {slot}: {issues}")
@@ -128,15 +190,16 @@ def main() -> None:
             run_cmd(["bash", "tools/finish.sh", pkg["key"], pkg["title"]], cwd=HISTORA_DIR)
 
             mp4_path = HISTORA_DIR / "out" / f"{pkg['key']}.mp4"
-            upload_video(
-                channel_key=pkg["channel"],
-                video_path=mp4_path,
-                title=pkg["title"],
-                description=pkg["description"],
-                tags=pkg.get("tags", []),
-                privacy=args.privacy,
-                dry_run=args.dry_run,
-            )
+            if args.upload:
+                upload_video(
+                    channel_key=pkg["channel"],
+                    video_path=mp4_path,
+                    title=pkg["title"],
+                    description=pkg["description"],
+                    tags=pkg.get("tags", []),
+                    privacy=args.privacy,
+                    dry_run=args.dry_run,
+                )
         else:
             print(f"[DRY RUN] Prepared {slot} -> {story_dir} | Title: {pkg['title']}")
 

@@ -1,5 +1,4 @@
 // node automation/map_2d/render_map.mjs <config.json> <outdir>
-// node automation/map_2d/render_map.mjs <config.json> <outdir>
 import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
