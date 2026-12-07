@@ -514,21 +514,25 @@ def render_package(package_path: Path, out_mp4: Path) -> Path:
             else:
                 segments.append((draw_chat_frame(groups, avatars), dur, sfx_path, 0.85, max_sfx))
 
+        t_total = sum(d for _, d, _, _, _ in segments)
+        scale = min(1.65, 93.0 / t_total) if t_total < 92.0 else 1.0
+
         concat_lines = []
         audio_events = []
         t_cursor = 0.0
 
         for idx, (frame_or_path, dur, sfx_path, gain, max_sfx) in enumerate(segments):
+            sdur = round(dur * scale, 3)
             if isinstance(frame_or_path, Path):
                 img_path = frame_or_path
             else:
                 img_path = tmp_dir / f"sc_{idx:04d}.jpg"
                 frame_or_path.save(img_path, quality=92)
             concat_lines.append(f"file '{img_path.as_posix()}'")
-            concat_lines.append(f"duration {dur}")
+            concat_lines.append(f"duration {sdur}")
             if sfx_path:
                 audio_events.append((t_cursor, sfx_path, gain, max_sfx))
-            t_cursor += dur
+            t_cursor += sdur
 
         last_entry = segments[-1][0]
         last_img = last_entry if isinstance(last_entry, Path) else (tmp_dir / f"sc_{len(segments) - 1:04d}.jpg")
