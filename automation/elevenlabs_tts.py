@@ -34,7 +34,7 @@ def generate_speech(
     voice_id: str | None = None,
     model_id: str = DEFAULT_MODEL,
 ) -> Path:
-    api_key = os.environ.get("ELEVENLABS_API_KEY")
+    api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("ELEVENLABS_API_KEY is not set in environment or .env")
 
