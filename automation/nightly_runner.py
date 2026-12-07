@@ -122,9 +122,11 @@ def generate_story_with_llm(slot: str, hook_type: str, topic: str | None = None)
     if slot == "toast_beluga":
         idea = topic or TOAST_APPROVED_IDEAS[datetime.now(ISTANBUL_TZ).day % len(TOAST_APPROVED_IDEAS)]
         prompt = (
-            f"Create a Beluga-style Discord comedy video package for 'Toast the Dog' on topic: '{idea}'. "
+            f"Create a Beluga-style Discord comedy video package (~90-120 seconds) for 'Toast the Dog' on topic: '{idea}'. "
             "Follow 'toast the dog.md' rules: fast 2-3s Discord hook, characters Toast/HackerDog/Nugget/MamaToast/Mr. Woof, "
-            "short punchy lines, advancing PM timestamps, 5-6s 'TO BE CONTINUED... Subscribe for Part 2' ending. "
+            "26 to 34 short punchy dialogue scenes so total runtime is ~90-120s, ending with a 'System' scene saying "
+            "'TO BE CONTINUED... Subscribe for Part 2'. Use only these real SFX filenames: "
+            "toast_pop.wav, hacker_pop.wav, nugget_pop.wav, msg_pop.wav, woof_pop.wav, vine_boom.wav, discord_join.wav, error_beep.wav, success_chime.wav. "
             "Return valid JSON with keys: key, channel ('toast'), title, description, tags (list), "
             "scenes (list of {speaker, text, sfx})."
         )
@@ -212,8 +214,23 @@ def main() -> None:
         if slot == "toast_beluga":
             out_dir = ROOT / "work" / f"toast_{pkg['key']}"
             out_dir.mkdir(parents=True, exist_ok=True)
-            (out_dir / "package.json").write_text(json.dumps(pkg, indent=2, ensure_ascii=False), encoding="utf-8")
-            print(f"Prepared Toast the Dog package -> {out_dir / 'package.json'} | Title: {pkg['title']}")
+            pkg_path = out_dir / "package.json"
+            pkg_path.write_text(json.dumps(pkg, indent=2, ensure_ascii=False), encoding="utf-8")
+            out_mp4 = ROOT / "out" / f"toast_{pkg['key']}.mp4"
+            if not args.dry_run:
+                run_cmd(["python", "automation/toast/render_from_package.py", "--package", str(pkg_path), "--out", str(out_mp4)])
+                if args.upload:
+                    upload_video(
+                        channel_key="toast",
+                        video_path=out_mp4,
+                        title=pkg["title"],
+                        description=pkg["description"],
+                        tags=pkg.get("tags", []),
+                        privacy=args.privacy,
+                        dry_run=args.dry_run,
+                    )
+            else:
+                print(f"[DRY RUN] Prepared Toast package -> {pkg_path} | Title: {pkg['title']}")
             continue
 
         ok, issues = lint_title(pkg["title"], is_horizontal=pkg.get("is_horizontal", False))
