@@ -31,11 +31,12 @@ TAKE1_PACK = [
 ]
 
 TOAST_APPROVED_IDEAS = [
-    "The 3 AM Group Project",
-    "Free Discord Nitro Trap",
-    "Toast Orders Pizza On Discord",
-    "The Voice Channel Mute Fail",
-    "Toast Gets Hired As Discord Mod",
+    "Don't Share Your Screen in Class",
+    "I Left My Mic Unmuted in Voice Chat",
+    "The Free Discord Nitro Trap",
+    "Wrong Channel at 2 AM",
+    "Toast Gets Admin For 60 Seconds",
+    "Toast Asks Discord For Crush Advice in Class (Plot Twist)",
 ]
 
 RETENTION_RULES_SUMMARY = """
