@@ -1,4 +1,4 @@
-"""Render a fast, dynamic Beluga-style 1280x720 30fps MP4 with location cutscenes and grouped Discord."""
+"""Render a fast, dynamic 90-120s Beluga-style 1280x720 30fps MP4 with realistic scenes and browser zoom."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ import textwrap
 import wave
 import struct
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 WIDTH, HEIGHT = 1280, 720
 FPS = 30
@@ -36,7 +36,13 @@ CHARACTERS = {
     "mamatoast": {"name": "MamaToast", "color": (235, 69, 158), "avatar": "mama_toast_avatar.jpg", "sfx": "msg_pop.wav"},
     "mr. woof": {"name": "Mr. Woof", "color": (250, 166, 26), "avatar": "mr_woof_avatar.jpg", "sfx": "woof_pop.wav"},
     "mr woof": {"name": "Mr. Woof", "color": (250, 166, 26), "avatar": "mr_woof_avatar.jpg", "sfx": "woof_pop.wav"},
-    "bella": {"name": "Bella", "color": (255, 115, 250), "avatar": "mama_toast_avatar.jpg", "sfx": "msg_pop.wav"},
+    "daisy": {"name": "Daisy", "color": (255, 135, 210), "avatar": "daisy_avatar.jpg", "sfx": "msg_pop.wav"},
+}
+
+LOCATION_BGS = {
+    "classroom": "classroom_bg.jpg",
+    "bedroom": "bedroom_bg.jpg",
+    "living_room": "living_room_bg.jpg",
 }
 
 
@@ -61,8 +67,9 @@ FONT_TIME = load_font(28, bold=False)
 FONT_MSG = load_font(56, bold=False)
 FONT_TYPING = load_font(34, bold=True)
 FONT_SYS = load_font(38, bold=True)
-FONT_CAPTION = load_font(42, bold=True)
-FONT_SMALL_LABEL = load_font(28, bold=True)
+FONT_CAPTION = load_font(40, bold=True)
+FONT_BROWSER_TAB = load_font(24, bold=True)
+FONT_BROWSER_BODY = load_font(36, bold=True)
 
 
 def make_circle_avatar(path: Path, size: int = 124) -> Image.Image:
@@ -104,7 +111,7 @@ def mix_audio(events: list[tuple[float, Path, float]], total_sec: float, out_wav
     bgm = read_wav_mono(SFX_DIR / "bgm_tense.wav")
     if bgm:
         for i in range(n_samples):
-            buf[i] += bgm[i % len(bgm)] * 0.13
+            buf[i] += bgm[i % len(bgm)] * 0.12
 
     for start_sec, sfx_path, gain in events:
         samples = read_wav_mono(sfx_path)
@@ -136,7 +143,6 @@ def draw_chat_frame(
     shake_xy: tuple[int, int] = (0, 0),
     red_alert: bool = False,
 ) -> Image.Image:
-    """Render Discord chat with grouped consecutive messages (no repeated username)."""
     img = Image.new("RGB", (WIDTH, HEIGHT), BG_BLACK)
     draw = ImageDraw.Draw(img)
 
@@ -181,78 +187,101 @@ def draw_chat_frame(
 def draw_location_scene(
     location: str,
     caption: str,
-    avatars: dict,
+    avatars_big: dict,
     actors: list[str],
-    bob_phase: float = 0.0,
+    progress: float = 0.0,
 ) -> Image.Image:
-    """Draw an illustrated cartoon location (classroom, bedroom, living_room) with characters."""
-    img = Image.new("RGB", (WIDTH, HEIGHT), (30, 35, 48))
+    """Render a realistic photo background with subtle zoom and character portraits."""
+    bg_path = ASSETS_DIR / LOCATION_BGS.get(location, "classroom_bg.jpg")
+    if bg_path.exists():
+        base = Image.open(bg_path).convert("RGB").filter(ImageFilter.GaussianBlur(radius=1.2))
+        base = ImageEnhance.Brightness(base).enhance(0.75)
+        scale = 1.0 + 0.08 * progress
+        tw, th = int(WIDTH * scale), int(HEIGHT * scale)
+        resized = base.resize((tw, th), Image.Resampling.LANCZOS)
+        img = resized.crop(((tw - WIDTH) // 2, (th - HEIGHT) // 2, (tw + WIDTH) // 2, (th + HEIGHT) // 2))
+    else:
+        img = Image.new("RGB", (WIDTH, HEIGHT), (32, 38, 52))
+
     draw = ImageDraw.Draw(img)
+    n = max(1, min(3, len(actors)))
+    xs = [WIDTH // 2] if n == 1 else ([390, 890] if n == 2 else [270, 640, 1010])
 
-    if location == "classroom":
-        # Classroom wall & floor
-        draw.rectangle([0, 0, WIDTH, 470], fill=(224, 214, 190))
-        draw.rectangle([0, 470, WIDTH, HEIGHT], fill=(168, 126, 86))
-        # Chalkboard
-        draw.rectangle([280, 45, 1000, 275], fill=(32, 78, 56), outline=(110, 68, 36), width=12)
-        draw.text((470, 125), "MATH CLASS 101", font=FONT_CAPTION, fill=(235, 240, 235))
-        # Teacher + 2 student desks
-        positions = [(640, 260), (340, 390), (840, 390)]
-        for idx, actor_key in enumerate(actors[:3]):
-            cx, cy = positions[idx]
-            bob = int(math.sin(bob_phase + idx * 1.4) * 6)
-            av = avatars.get(actor_key, avatars["toast"])
-            # Body/shirt
-            draw.rounded_rectangle([cx - 50, cy + 70 + bob, cx + 50, cy + 165 + bob], radius=22, fill=(70, 95, 150))
-            img.paste(av, (cx - 62, cy - 45 + bob), av)
-            if idx > 0:
-                # Wooden student desk in front
-                draw.rectangle([cx - 120, cy + 115, cx + 120, cy + 150], fill=(185, 130, 72), outline=(80, 50, 25), width=4)
-                draw.rectangle([cx - 95, cy + 150, cx - 80, cy + 235], fill=(90, 90, 95))
-                draw.rectangle([cx + 80, cy + 150, cx + 95, cy + 235], fill=(90, 90, 95))
-
-    elif location == "bedroom":
-        # Cozy night bedroom
-        draw.rectangle([0, 0, WIDTH, 480], fill=(42, 48, 72))
-        draw.rectangle([0, 480, WIDTH, HEIGHT], fill=(82, 62, 52))
-        # Window with moon
-        draw.rectangle([90, 70, 310, 270], fill=(20, 26, 48), outline=(140, 110, 80), width=10)
-        draw.ellipse([215, 95, 275, 155], fill=(245, 235, 175))
-        # Bed
-        draw.rectangle([370, 410, 980, 560], fill=(92, 128, 195), outline=(45, 55, 85), width=6)
-        draw.rectangle([370, 345, 490, 410], fill=(235, 235, 245))
-        # Character sitting on bed with glowing laptop
-        for idx, actor_key in enumerate(actors[:2]):
-            cx = 620 + idx * 180
-            cy = 290
-            bob = int(math.sin(bob_phase + idx) * 6)
-            av = avatars.get(actor_key, avatars["toast"])
-            draw.rounded_rectangle([cx - 48, cy + 60 + bob, cx + 48, cy + 145 + bob], radius=20, fill=(210, 85, 85))
-            img.paste(av, (cx - 62, cy - 55 + bob), av)
-        # Laptop glow
-        draw.polygon([(560, 415), (690, 415), (670, 360), (580, 360)], fill=(140, 210, 255))
-
-    else:  # living_room
-        draw.rectangle([0, 0, WIDTH, 470], fill=(212, 196, 172))
-        draw.rectangle([0, 470, WIDTH, HEIGHT], fill=(138, 102, 72))
-        # Cracked TV on stand
-        draw.rectangle([420, 130, 860, 370], fill=(28, 30, 36), outline=(55, 55, 62), width=12)
-        draw.line([(540, 155), (640, 260), (590, 340)], fill=(230, 240, 255), width=5)
-        draw.line([(640, 260), (740, 210)], fill=(230, 240, 255), width=4)
-        for idx, actor_key in enumerate(actors[:2]):
-            cx = 260 if idx == 0 else 1020
-            cy = 330
-            bob = int(math.sin(bob_phase + idx * 1.5) * 6)
-            av = avatars.get(actor_key, avatars["toast"])
-            draw.rounded_rectangle([cx - 50, cy + 60 + bob, cx + 50, cy + 160 + bob], radius=20, fill=(140, 80, 145))
-            img.paste(av, (cx - 62, cy - 55 + bob), av)
+    for idx, actor_key in enumerate(actors[:3]):
+        cx = xs[idx]
+        cy = 340 + int(math.sin(progress * 6.0 + idx * 1.5) * 6)
+        av = avatars_big.get(actor_key, avatars_big["toast"])
+        # White outline ring behind portrait
+        draw.ellipse([cx - 102, cy - 102, cx + 102, cy + 102], fill=TEXT_WHITE)
+        img.paste(av, (cx - 95, cy - 95), av)
+        meta = CHARACTERS.get(actor_key, {"name": actor_key.title(), "color": TEXT_WHITE})
+        nw = draw.textlength(meta["name"], font=FONT_TYPING)
+        draw.rounded_rectangle([cx - nw / 2 - 16, cy + 112, cx + nw / 2 + 16, cy + 158], radius=12, fill=(20, 22, 28))
+        draw.text((cx - nw / 2, cy + 116), meta["name"], font=FONT_TYPING, fill=meta["color"])
 
     if caption:
-        draw.rectangle([80, HEIGHT - 108, WIDTH - 80, HEIGHT - 28], fill=(18, 20, 26), outline=(255, 255, 255), width=4)
+        draw.rectangle([70, HEIGHT - 105, WIDTH - 70, HEIGHT - 28], fill=(16, 18, 24), outline=TEXT_WHITE, width=3)
         cw = draw.textlength(caption, font=FONT_CAPTION)
-        draw.text(((WIDTH - cw) / 2, HEIGHT - 90), caption, font=FONT_CAPTION, fill=TEXT_WHITE)
+        draw.text(((WIDTH - cw) / 2, HEIGHT - 88), caption, font=FONT_CAPTION, fill=TEXT_WHITE)
 
     return img
+
+
+def draw_browser_math_frame(active_tab: int = 1, zoom: float = 1.0, focus_xy: tuple[float, float] = (0.5, 0.5)) -> Image.Image:
+    """Draw a realistic 2-tab browser window with wrong math homework and zoom-in/out."""
+    canvas = Image.new("RGB", (WIDTH, HEIGHT), (32, 33, 36))
+    d = ImageDraw.Draw(canvas)
+
+    # Top browser tab bar showing 2 tabs clearly
+    d.rectangle([0, 0, WIDTH, 66], fill=(32, 33, 36))
+    t1_bg = (255, 255, 255) if active_tab == 1 else (53, 54, 58)
+    t1_fg = (32, 33, 36) if active_tab == 1 else (200, 200, 205)
+    t2_bg = (255, 255, 255) if active_tab == 2 else (53, 54, 58)
+    t2_fg = (32, 33, 36) if active_tab == 2 else (200, 200, 205)
+
+    d.rounded_rectangle([24, 12, 460, 68], radius=12, fill=t1_bg)
+    d.text((48, 26), "Math Homework - Portal (0/100)", font=FONT_BROWSER_TAB, fill=t1_fg)
+    d.rounded_rectangle([476, 12, 920, 68], radius=12, fill=t2_bg)
+    d.text((500, 26), "mr_woof_bald_edit.png", font=FONT_BROWSER_TAB, fill=t2_fg)
+
+    # Address bar
+    d.rectangle([0, 66, WIDTH, 118], fill=(241, 243, 244))
+    d.rounded_rectangle([36, 74, WIDTH - 36, 110], radius=16, fill=(255, 255, 255))
+    url = "https://school-math.edu/quiz/toast-submission" if active_tab == 1 else "file:///C:/Users/Toast/Desktop/mr_woof_bald_edit.png"
+    d.text((56, 80), url, font=FONT_BROWSER_TAB, fill=(80, 84, 90))
+
+    # Page content
+    d.rectangle([0, 118, WIDTH, HEIGHT], fill=(250, 251, 253))
+    if active_tab == 1:
+        d.text((80, 150), "STUDENT: TOAST   |   GRADE: 0 / 100 (F)", font=FONT_CAPTION, fill=(215, 38, 56))
+        problems = [
+            "1)  2 + 2  =  22    [WRONG]",
+            "2)  7 x 8  =  78    [WRONG]",
+            "3)  15 - 6 =  10    [WRONG]",
+            "4)  9 x 9  =  99    [WRONG]",
+            "5)  10 / 2 =  102   [WRONG]",
+        ]
+        py = 235
+        for p in problems:
+            d.rounded_rectangle([76, py - 10, 920, py + 56], radius=10, fill=(255, 236, 238), outline=(225, 70, 80), width=3)
+            d.text((100, py), p, font=FONT_BROWSER_BODY, fill=(175, 25, 40))
+            py += 88
+    else:
+        d.text((80, 160), "SEARCH: how to pass math without studying", font=FONT_CAPTION, fill=(26, 115, 232))
+        d.rounded_rectangle([80, 235, 1180, 640], radius=16, fill=(235, 238, 245), outline=(180, 185, 195), width=3)
+        d.text((120, 275), "FILE PREVIEW: mr_woof_bald_edit.png", font=FONT_BROWSER_BODY, fill=(215, 38, 56))
+        woof_p = ASSETS_DIR / "mr_woof_avatar.jpg"
+        if woof_p.exists():
+            wim = Image.open(woof_p).convert("RGB").resize((260, 260), Image.Resampling.LANCZOS)
+            canvas.paste(wim, (490, 350))
+
+    if zoom > 1.01:
+        zw, zh = int(WIDTH / zoom), int(HEIGHT / zoom)
+        cx, cy = int(WIDTH * focus_xy[0]), int(HEIGHT * focus_xy[1])
+        x1 = max(0, min(WIDTH - zw, cx - zw // 2))
+        y1 = max(0, min(HEIGHT - zh, cy - zh // 2))
+        canvas = canvas.crop((x1, y1, x1 + zw, y1 + zh)).resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+    return canvas
 
 
 def draw_sys_frame(text: str) -> Image.Image:
@@ -295,6 +324,7 @@ def render_package(package_path: Path, out_mp4: Path) -> Path:
         raise ValueError("Package has no scenes")
 
     avatars = {k: make_circle_avatar(ASSETS_DIR / v["avatar"], 124) for k, v in CHARACTERS.items()}
+    avatars_big = {k: make_circle_avatar(ASSETS_DIR / v["avatar"], 190) for k, v in CHARACTERS.items()}
     groups: list[dict] = []
     segments: list[tuple[Image.Image, float, Path | None, float]] = []
     hour, minute = 1, 57
@@ -305,52 +335,55 @@ def render_package(package_path: Path, out_mp4: Path) -> Path:
         key = raw_speaker.strip().lower()
         text = sc.get("text", "").strip()
 
-        # Rule 1: Never include "TO BE CONTINUED" or "Subscribe"
         if "TO BE CONTINUED" in text.upper() or "SUBSCRIBE" in text.upper():
+            continue
+
+        if sc_type == "browser_math":
+            tab = sc.get("tab", 1)
+            z0 = sc.get("zoom_from", 1.0)
+            z1 = sc.get("zoom_to", 1.45)
+            fxy = tuple(sc.get("focus", [0.42, 0.55]))
+            sfx_p = resolve_sfx(sc.get("sfx", ""), "vine_boom.wav")
+            for step in range(10):
+                z = z0 + (z1 - z0) * (step / 9.0)
+                segments.append((draw_browser_math_frame(tab, z, fxy), 0.16, sfx_p if step == 0 else None, 0.85))
             continue
 
         if sc_type == "location":
             loc = sc.get("location", "classroom")
-            actors = sc.get("actors", ["mr. woof", "toast", "bella"])
+            actors = sc.get("actors", ["mr. woof", "toast", "daisy"])
             caption = sc.get("caption", text)
             sfx_p = resolve_sfx(sc.get("sfx", ""), "discord_join.wav")
             for step in range(8):
-                segments.append((
-                    draw_location_scene(loc, caption, avatars, actors, bob_phase=step * 0.7),
-                    0.22,
-                    sfx_p if step == 0 else None,
-                    0.8,
-                ))
+                segments.append((draw_location_scene(loc, caption, avatars_big, actors, progress=step / 7.0), 0.22, sfx_p if step == 0 else None, 0.8))
             continue
 
         if sc_type == "sys":
             sfx_p = resolve_sfx(sc.get("sfx", ""), "discord_join.wav")
-            segments.append((draw_sys_frame(text), 1.05, sfx_p, 0.85))
+            segments.append((draw_sys_frame(text), 1.1, sfx_p, 0.85))
             continue
 
         if sc_type == "meme":
             meme_path = ASSETS_DIR / sc.get("meme", "shocked_pug_meme.jpg")
             if meme_path.exists():
                 for step in range(10):
-                    segments.append((draw_meme_zoom_frame(meme_path, step / 9.0), 0.10, SFX_DIR / "vine_boom.wav" if step == 0 else None, 0.9))
+                    segments.append((draw_meme_zoom_frame(meme_path, step / 9.0), 0.12, SFX_DIR / "vine_boom.wav" if step == 0 else None, 0.9))
                 continue
 
         meta = CHARACTERS.get(key, {"name": raw_speaker, "color": TEXT_WHITE, "avatar": "tost_avatar.jpg", "sfx": "msg_pop.wav"})
         same_as_prev = bool(groups) and groups[-1]["key"] == (key if key in avatars else "toast")
 
-        # Short, snappy typing flash only when speaker changes on key beats
-        if i > 0 and not same_as_prev and (i % 3 == 1):
-            typ_sfx = SFX_DIR / ("typing_aggressive.wav" if text.isupper() or "!" in text else "typing_normal.wav")
+        # Aggressive keyboard sound ONLY when explicitly angry=True
+        if sc.get("angry"):
             for dot_step in range(3):
                 segments.append((
                     draw_chat_frame(groups, avatars, typing_who=meta["name"], typing_dots=dot_step + 1),
-                    0.18,
-                    typ_sfx if dot_step == 0 else None,
-                    0.55,
+                    0.20,
+                    SFX_DIR / "typing_aggressive.wav" if dot_step == 0 else None,
+                    0.65,
                 ))
 
         wrapped = textwrap.wrap(text, width=34)
-        # Rule 2: Group consecutive messages from the same speaker without repeating name/avatar!
         if same_as_prev and len(groups[-1]["lines"]) + len(wrapped) <= 4:
             groups[-1]["lines"].extend(wrapped)
         else:
@@ -366,12 +399,11 @@ def render_package(package_path: Path, out_mp4: Path) -> Path:
                 "lines": wrapped[:4],
             })
 
-        # Rule 3: Snappy pacing — no long empty waits!
         chars = len(text.replace(" ", ""))
-        dur = round(max(0.85, min(2.5, chars * 0.055 + (0.25 if not same_as_prev else 0.0))), 2)
+        dur = round(max(1.15, min(2.6, chars * 0.068 + (0.28 if not same_as_prev else 0.0))), 2)
         sfx_path = resolve_sfx(sc.get("sfx", ""), meta["sfx"])
 
-        is_dramatic = "!" in text or text.isupper() or "boom" in sc.get("sfx", "").lower()
+        is_dramatic = bool(sc.get("angry")) or "boom" in sc.get("sfx", "").lower()
         if is_dramatic:
             shake_dur = 0.05
             for s_idx in range(5):
@@ -384,7 +416,7 @@ def render_package(package_path: Path, out_mp4: Path) -> Path:
                     sfx_path if s_idx == 0 else None,
                     0.9,
                 ))
-            rem = max(0.6, round(dur - 5 * shake_dur, 2))
+            rem = max(0.7, round(dur - 5 * shake_dur, 2))
             segments.append((draw_chat_frame(groups, avatars, red_alert=True), rem, None, 0.0))
         else:
             segments.append((draw_chat_frame(groups, avatars), dur, sfx_path, 0.85))
@@ -428,7 +460,7 @@ def render_package(package_path: Path, out_mp4: Path) -> Path:
             check=True,
         )
 
-    print(f"Rendered snappy Toast MP4 ({t_cursor:.1f}s) -> {out_mp4}")
+    print(f"Rendered Toast MP4 ({t_cursor:.1f}s) -> {out_mp4}")
     return out_mp4
 
 
