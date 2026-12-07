@@ -33,12 +33,13 @@ def run_cmd(cmd: list[str], cwd: Path = ROOT) -> None:
 
 def call_llm(prompt: str) -> dict:
     """Call Gemini or Anthropic API and parse JSON response."""
-    gemini_key = os.environ.get("GEMINI_API_KEY")
-    anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 
     if gemini_key:
         import requests
-        models_to_try = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.0-flash"]
+        import time
+        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3-flash-preview"]
         try:
             m_resp = requests.get(
                 f"https://generativelanguage.googleapis.com/v1beta/models?key={gemini_key}",
@@ -68,13 +69,15 @@ def call_llm(prompt: str) -> dict:
                 },
                 timeout=90,
             )
-            if resp.status_code in (400, 404):
+            if resp.status_code in (400, 404, 429, 500, 502, 503, 504):
                 last_err = resp
+                time.sleep(1)
                 continue
             resp.raise_for_status()
             text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
             return json.loads(text)
         last_err.raise_for_status()
+
     if anthropic_key:
         import requests
         resp = requests.post(
