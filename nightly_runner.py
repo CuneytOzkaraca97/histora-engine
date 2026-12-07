@@ -33,8 +33,8 @@ def run_cmd(cmd: list[str], cwd: Path = ROOT) -> None:
 
 def call_llm(prompt: str) -> dict:
     """Call Gemini or Anthropic API and parse JSON response."""
-    gemini_key = os.environ.get("GEMINI_API_KEY")
-    anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 
     if gemini_key:
         import requests
