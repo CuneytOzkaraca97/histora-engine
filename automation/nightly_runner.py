@@ -39,7 +39,7 @@ def call_llm(prompt: str) -> dict:
     if gemini_key:
         import requests
         import time
-        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"]
+        models_to_try = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"]
         try:
             m_resp = requests.get(
                 f"https://generativelanguage.googleapis.com/v1beta/models?key={gemini_key}",
@@ -65,14 +65,22 @@ def call_llm(prompt: str) -> dict:
         for model_name in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
             for attempt in range(2):
-                resp = requests.post(
-                    url,
-                    json={
-                        "contents": [{"parts": [{"text": prompt}]}],
-                        "generationConfig": {"responseMimeType": "application/json"},
-                    },
-                    timeout=90,
-                )
+                try:
+                    resp = requests.post(
+                        url,
+                        json={
+                            "contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"responseMimeType": "application/json"},
+                        },
+                        timeout=60,
+                    )
+                except requests.RequestException as exc:
+                    print(f"[LLM] {model_name} (try {attempt + 1}) -> exception: {exc}")
+                    last_err = exc
+                    if attempt == 0:
+                        time.sleep(2)
+                        continue
+                    break
                 print(f"[LLM] {model_name} (try {attempt + 1}) -> {resp.status_code}")
                 if resp.status_code == 200:
                     text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
@@ -83,6 +91,8 @@ def call_llm(prompt: str) -> dict:
                     time.sleep(3)
                     continue
                 break
+        if isinstance(last_err, Exception):
+            raise last_err
         last_err.raise_for_status()
 
     if anthropic_key:
