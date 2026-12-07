@@ -38,19 +38,42 @@ def call_llm(prompt: str) -> dict:
 
     if gemini_key:
         import requests
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
-        resp = requests.post(
-            url,
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"responseMimeType": "application/json"},
-            },
-            timeout=90,
-        )
-        resp.raise_for_status()
-        text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return json.loads(text)
+        models_to_try = ["gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.0-flash"]
+        try:
+            m_resp = requests.get(
+                f"https://generativelanguage.googleapis.com/v1beta/models?key={gemini_key}",
+                timeout=30,
+            )
+            if m_resp.status_code == 200:
+                available = [
+                    m["name"].replace("models/", "")
+                    for m in m_resp.json().get("models", [])
+                    if "generateContent" in m.get("supportedGenerationMethods", [])
+                    and "flash" in m["name"].lower()
+                ]
+                if available:
+                    models_to_try = available + [m for m in models_to_try if m not in available]
+        except Exception:
+            pass
 
+        last_err = None
+        for model_name in models_to_try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+            resp = requests.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"responseMimeType": "application/json"},
+                },
+                timeout=90,
+            )
+            if resp.status_code == 404:
+                last_err = resp
+                continue
+            resp.raise_for_status()
+            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            return json.loads(text)
+        last_err.raise_for_status()
     if anthropic_key:
         import requests
         resp = requests.post(
