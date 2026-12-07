@@ -39,7 +39,7 @@ def call_llm(prompt: str) -> dict:
     if gemini_key:
         import requests
         import time
-        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3-flash-preview"]
+        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"]
         try:
             m_resp = requests.get(
                 f"https://generativelanguage.googleapis.com/v1beta/models?key={gemini_key}",
@@ -50,32 +50,39 @@ def call_llm(prompt: str) -> dict:
                     m["name"].replace("models/", "")
                     for m in m_resp.json().get("models", [])
                     if "generateContent" in m.get("supportedGenerationMethods", [])
-                    and "flash" in m["name"].lower()
-                    and not any(x in m["name"].lower() for x in ("tts", "image", "audio", "robotics", "lite"))
+                    and "gemini" in m["name"].lower()
+                    and not any(x in m["name"].lower() for x in ("tts", "image", "audio", "robotics", "embedding", "veo", "gemma"))
                 ]
                 if available:
-                    models_to_try = [m for m in models_to_try if m in available] + [m for m in available if m not in models_to_try]
-        except Exception:
-            pass
+                    flash_first = [m for m in available if "flash" in m.lower()]
+                    others = [m for m in available if m not in flash_first]
+                    ordered = [m for m in models_to_try if m in available] + [m for m in flash_first + others if m not in models_to_try]
+                    models_to_try = ordered[:10]
+        except Exception as exc:
+            print(f"[LLM] model list error: {exc}")
 
         last_err = None
         for model_name in models_to_try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
-            resp = requests.post(
-                url,
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"responseMimeType": "application/json"},
-                },
-                timeout=90,
-            )
-            if resp.status_code in (400, 404, 429, 500, 502, 503, 504):
+            for attempt in range(2):
+                resp = requests.post(
+                    url,
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"responseMimeType": "application/json"},
+                    },
+                    timeout=90,
+                )
+                print(f"[LLM] {model_name} (try {attempt + 1}) -> {resp.status_code}")
+                if resp.status_code == 200:
+                    text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    return json.loads(text)
+                print(f"[LLM] {model_name} body: {resp.text[:250]}")
                 last_err = resp
-                time.sleep(1)
-                continue
-            resp.raise_for_status()
-            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-            return json.loads(text)
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt == 0:
+                    time.sleep(3)
+                    continue
+                break
         last_err.raise_for_status()
 
     if anthropic_key:
