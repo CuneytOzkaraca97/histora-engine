@@ -122,13 +122,13 @@ def generate_story_with_llm(slot: str, hook_type: str, topic: str | None = None)
     if slot == "toast_beluga":
         idea = topic or TOAST_APPROVED_IDEAS[datetime.now(ISTANBUL_TZ).day % len(TOAST_APPROVED_IDEAS)]
         prompt = (
-            f"Create a Beluga-style Discord comedy video package (~90-120 seconds) for 'Toast the Dog' on topic: '{idea}'. "
-            "Follow 'toast the dog.md' rules: fast 2-3s Discord hook, characters Toast/HackerDog/Nugget/MamaToast/Mr. Woof, "
-            "26 to 34 short punchy dialogue scenes so total runtime is ~90-120s, ending with a 'System' scene saying "
-            "'TO BE CONTINUED... Subscribe for Part 2'. Use only these real SFX filenames: "
-            "toast_pop.wav, hacker_pop.wav, nugget_pop.wav, msg_pop.wav, woof_pop.wav, vine_boom.wav, discord_join.wav, error_beep.wav, success_chime.wav. "
-            "Return valid JSON with keys: key, channel ('toast'), title, description, tags (list), "
-            "scenes (list of {speaker, text, sfx})."
+            f"Create a fast-paced Beluga-style Discord comedy video package for 'Toast the Dog' on topic: '{idea}'. "
+            "Rules: 1) NO 'TO BE CONTINUED' and NO 'Subscribe' anywhere. "
+            "2) Short punchy messages (3-8 words each), rapid back-and-forth between Toast, HackerDog, Nugget, MamaToast, Mr. Woof, Bella. "
+            "3) Mix 'location' scenes ({type:'location', location:'classroom'|'bedroom'|'living_room', actors:[...], caption:'...'}), "
+            "'sys' scenes, 'meme' scenes ({type:'meme', meme:'shocked_pug_meme.jpg'|'laughing_shiba_meme.jpg'|'toast_meme.jpg'|'baby_toast_bath.jpg'}), "
+            "and 'chat' scenes. Use real SFX: toast_pop.wav, hacker_pop.wav, nugget_pop.wav, msg_pop.wav, woof_pop.wav, vine_boom.wav, discord_join.wav, error_beep.wav, success_chime.wav. "
+            "Return valid JSON with keys: key, channel ('toast'), title, description, tags (list), scenes (list)."
         )
         return call_llm(prompt)
 
