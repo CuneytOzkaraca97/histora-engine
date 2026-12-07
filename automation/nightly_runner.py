@@ -50,9 +50,10 @@ def call_llm(prompt: str) -> dict:
                     for m in m_resp.json().get("models", [])
                     if "generateContent" in m.get("supportedGenerationMethods", [])
                     and "flash" in m["name"].lower()
+                    and not any(x in m["name"].lower() for x in ("tts", "image", "audio", "robotics", "lite"))
                 ]
                 if available:
-                    models_to_try = available + [m for m in models_to_try if m not in available]
+                    models_to_try = [m for m in models_to_try if m in available] + [m for m in available if m not in models_to_try]
         except Exception:
             pass
 
@@ -67,7 +68,7 @@ def call_llm(prompt: str) -> dict:
                 },
                 timeout=90,
             )
-            if resp.status_code == 404:
+            if resp.status_code in (400, 404):
                 last_err = resp
                 continue
             resp.raise_for_status()
